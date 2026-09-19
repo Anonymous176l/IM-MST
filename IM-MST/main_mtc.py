@@ -1,0 +1,112 @@
+import os
+import argparse
+import torch
+
+from torch.backends import cudnn
+from utils.utils import *
+
+from solver_mtc import Solver
+
+def str2bool(v):
+    return v.lower() in ('true')
+
+def main(config):
+
+    cudnn.benchmark = True
+
+    if (not os.path.exists(config.model_save_path)):
+        mkdir(config.model_save_path)
+
+    solver = Solver(vars(config))
+
+    if config.mode == 'train':
+        solver.train(training_type='first_train')
+
+    elif config.mode == 'test':
+        solver.test()
+
+    elif config.mode == 'memory_initial':
+        solver.get_memory_initial_embedding(training_type='second_train')
+    elif config.mode == 'test_adapt':
+        solver.test_adapt()
+
+    return solver
+
+if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument('--lr', type=float, default=0)
+
+    parser.add_argument('--num_epochs', type=int, default=10)
+
+    parser.add_argument('--k', type=int, default=5)
+
+    parser.add_argument('--patch_size', type=int, default=100)
+
+    parser.add_argument('--input_c', type=int, default=38)
+
+    parser.add_argument('--output_c', type=int, default=38)
+
+    parser.add_argument('--batch_size', type=int, default=8)
+
+    parser.add_argument('--temp_param',type=float, default=0.05)
+
+    parser.add_argument('--lambd',type=float, default=0.01)
+
+    parser.add_argument('--pretrained_model', type=str, default=None)
+
+    parser.add_argument('--dataset', type=str, default='SMD')
+
+    parser.add_argument('--mode', type=str, default='test',
+                        choices=['train', 'memory_initial', 'test', 'test_adapt'],
+                        help="Run mode: train (1st phase), memory_initial (2nd phase start), test (inference), or test_adapt (inference with adaptation).")
+
+    parser.add_argument('--data_path', type=str, default='./data/SMD/SMD/')
+
+    parser.add_argument('--model_save_path', type=str, default='./mtc_checkpoints')
+
+    parser.add_argument('--anormly_ratio', type=float, default=0.0)
+
+    parser.add_argument('--device', type=str, default="cuda:0")
+
+    parser.add_argument('--n_memory', type=int, default=128, help='number of memory items')
+
+    parser.add_argument('--num_workers', type=int, default=4*torch.cuda.device_count())
+
+    parser.add_argument('--d_model', type=int, default=512)
+
+    parser.add_argument('--temperature', type=int, default=0.1)
+
+    parser.add_argument('--memory_initial',type=str, default=False, help='whether it requires memory item embeddings. False: using random initialization, True: using customized intialization')
+
+    parser.add_argument('--phase_type',type=str, default=None, help='whether it requires memory item embeddings. False: using random initialization, True: using customized intialization')
+
+    parser.add_argument('--enable_transition', action='store_true', help='Whether to enable Transition-Constrained Memory mechanism')
+    parser.add_argument('--transition_weight', type=float, default=0.001, help='Weight coefficient for the transition loss')
+
+    parser.add_argument('--mtc_branch_weight', type=float, default=0.0,
+                        help='Strength of the independent patch-level MTC branch; 0 disables it completely')
+    parser.add_argument('--mtc_context_size', type=int, default=11,
+                        help='Odd number of existing windows used as the MTC patch context')
+    parser.add_argument('--mtc_inter_layers', type=int, default=1,
+                        help='Number of inter-patch Transformer encoder layers')
+    parser.add_argument('--mtc_temperature', type=float, default=0.1,
+                        help='Temperature for MTC observation-state assignments')
+    parser.add_argument('--mtc_transition_weight', type=float, default=0.001,
+                        help='Transition KL weight inside the independent MTC branch')
+    parser.add_argument('--mtc_freeze_copied_backbone', action='store_true',
+                        help='Freeze the copied MTC embedding/encoder/decoder and train only new patch/MST modules')
+    parser.add_argument('--mtc_freeze_base', action='store_true',
+                        help='Freeze all base parameters and mutable statistics while training MTC')
+
+    config = parser.parse_args()
+
+    args = vars(config)
+
+    print('------------ Options -------------')
+    for k, v in sorted(args.items()):
+        print('%s: %s' % (str(k), str(v)))
+
+    print('-------------- End ----------------')
+    main(config)
